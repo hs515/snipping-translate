@@ -1,0 +1,19 @@
+# Core GUI & system tray
+PyQt6>=6.6.0
+pystray>=0.19.5
+
+# Global hotkey & mouse tracking
+pynput>=1.7.6
+
+# Screen capture
+mss>=9.0.1
+
+# Image processing
+Pillow>=10.0.0
+
+# OCR
+pytesseract>=0.3.10
+
+# Translation
+deep-translator>=1.11.4
+argostranslate>=1.9.6
