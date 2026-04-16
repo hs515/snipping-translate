@@ -128,6 +128,7 @@ class App(QObject):
         )
         self._worker.translation_ready.connect(self._on_translation_ready)
         self._worker.error_occurred.connect(self._on_translation_error)
+        self._worker.work_started.connect(self._on_work_started)
         self._worker.finished.connect(self._on_worker_finished)
         self._worker.start()
 
@@ -144,6 +145,11 @@ class App(QObject):
     def _on_translation_ready(self, text: str, rect: QRect, source_font_px: int) -> None:
         logger.info("Translation received (%d chars)", len(text))
         self._translation_overlay.show_translation(text, rect, source_font_px)
+
+    @pyqtSlot(QRect)
+    def _on_work_started(self, rect: QRect) -> None:
+        logger.info("Translation work started — showing loading overlay")
+        self._translation_overlay.show_loading(rect)
 
     @pyqtSlot(str)
     def _on_translation_error(self, message: str) -> None:

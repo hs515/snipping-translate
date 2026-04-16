@@ -5,7 +5,7 @@ from pathlib import Path
 
 import mss
 import pytesseract
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 from PyQt6.QtCore import QRect
 from PyQt6.QtWidgets import QApplication
 from pytesseract import Output
@@ -93,6 +93,43 @@ class OcrService:
             )
             return False
 
+    def _preprocess_image(self, img: Image.Image) -> Image.Image:
+        """Enhance image for better OCR recognition.
+        
+        Applies aggressive preprocessing:
+        - Convert to grayscale for better contrast
+        - Enhance contrast significantly
+        - Apply adaptive sharpening
+        - Resize up if image is small (improves OCR accuracy)
+        """
+        # Convert to grayscale for better contrast and consistency
+        if img.mode != 'L':
+            img = img.convert('L')
+        
+        # Aggressive contrast enhancement (2x)
+        enhancer = ImageEnhance.Contrast(img)
+        img = enhancer.enhance(2.0)
+        
+        # Brightness adjustment if needed
+        brightness_enhancer = ImageEnhance.Brightness(img)
+        img = brightness_enhancer.enhance(1.1)
+        
+        # Sharpening pass
+        img = img.filter(ImageFilter.SHARPEN)
+        img = img.filter(ImageFilter.SHARPEN)  # Double sharpen
+        
+        # Upscale small images (Tesseract works better with larger text)
+        width, height = img.size
+        if width < 200 or height < 80:
+            scale_factor = max(2, min(600 // width, 300 // height)) if width > 0 and height > 0 else 2
+            new_width = width * scale_factor
+            new_height = height * scale_factor
+            img = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
+            logger.info(f"[TRACE] Image upscaled: {width}x{height} -> {new_width}x{new_height}")
+        
+        logger.info("[TRACE] Image preprocessed: grayscale, 2x contrast, brightness, double sharpen")
+        return img
+
     def _logical_to_physical_monitor(self, rect: QRect) -> dict:
         """Convert a Qt logical-pixel rect to physical pixel coords for mss.
 
@@ -146,6 +183,9 @@ class OcrService:
                 "raw",
                 "BGRX",
             )
+        
+        # Enhance image for better OCR
+        img = self._preprocess_image(img)
 
         data = pytesseract.image_to_data(img, lang=ocr_lang, output_type=Output.DICT)
         
@@ -170,7 +210,7 @@ class OcrService:
                 conf_v = float(conf)
             except (ValueError, TypeError):
                 continue
-            if conf_v < 35:
+            if conf_v < 20:  # Lower threshold to capture more text
                 continue
             if not str(txt).strip():
                 continue
@@ -191,14 +231,25 @@ class OcrService:
             median_h = heights[len(heights) // 2]
             source_font_px = max(1, round(median_h / max(dpr, 0.1)))
 
-        text: str = pytesseract.image_to_string(img, lang=ocr_lang)
+        text: str = pytesseract.image_to_string(
+            img, 
+            lang=ocr_lang,
+            config='--psm 6'  # psm 6: Assume a single uniform block of text
+        )
         cleaned = text.strip()
         logger.info(
-            "[TRACE] OCR complete: chars=%d source_font_px=%d samples=%d median_physical=%d dpr=%.2f",
+            "[TRACE] OCR complete: chars=%d source_font_px=%d samples=%d median_physical=%d dpr=%.2f raw_text_len=%d",
             len(cleaned),
             source_font_px,
             len(heights),
             heights[len(heights) // 2] if heights else 0,
             dpr,
+            len(text) if text else 0,
         )
+        if not cleaned:
+            logger.warning(
+                "[TRACE] OCR returned no text. Raw: %r. Data entries: %d",
+                text[:200] if text else "",
+                len(data.get("text", []))
+            )
         return cleaned, source_font_px

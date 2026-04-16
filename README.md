@@ -91,6 +91,40 @@ python main.py
 
 The application starts silently — look for the **T** icon in the system tray.
 
+### Windows 11 Taskbar launcher (from source)
+
+Create a small launcher script and pin it:
+
+```powershell
+@'
+@echo off
+cd /d C:\Users\305012666\Downloads\snipping-translate
+call .venv\Scripts\activate.bat
+python main.py
+'@ | Set-Content -Encoding ASCII "C:\Users\305012666\Downloads\snipping-translate\launch_snipping_translate.cmd"
+```
+
+Then in File Explorer:
+
+1. Right-click `C:\Users\305012666\Downloads\snipping-translate\launch_snipping_translate.cmd`.
+2. Select **Show more options** → **Create shortcut**.
+3. Right-click the shortcut → **Pin to taskbar**.
+
+### Windows 11 Taskbar launcher (packaged .exe)
+
+Build a single-file executable, then pin it:
+
+```powershell
+Set-Location "C:\Users\305012666\Downloads\snipping-translate"
+pyinstaller --noconsole --onefile --name SnippingTranslate main.py
+```
+
+Then in File Explorer:
+
+1. Open `C:\Users\305012666\Downloads\snipping-translate\dist`.
+2. Right-click `SnippingTranslate.exe`.
+3. Select **Show more options** → **Pin to taskbar**.
+
 ---
 
 ## Usage

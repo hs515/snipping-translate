@@ -1,6 +1,6 @@
 import logging
 
-from PyQt6.QtCore import Qt, QRect
+from PyQt6.QtCore import Qt, QRect, QTimer
 from PyQt6.QtGui import QPainter, QColor, QFont
 from PyQt6.QtWidgets import (
     QHBoxLayout,
@@ -27,6 +27,9 @@ class TranslationOverlay(QWidget):
     def __init__(self, settings=None) -> None:
         super().__init__()
         self._settings = settings
+        self._spinner_rotation = 0
+        self._spinner_timer = QTimer()
+        self._spinner_timer.timeout.connect(self._update_spinner)
         self._setup_ui()
 
     # ------------------------------------------------------------------
@@ -84,7 +87,11 @@ class TranslationOverlay(QWidget):
 
     def show_translation(self, text: str, rect: QRect, source_font_px: int = 0) -> None:
         """Display *text* positioned over *rect* (global screen coordinates)."""
+        # Stop spinner if it was running
+        self._spinner_timer.stop()
+        
         self._label.setText(text)
+        self._label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
         # Apply font from settings (with graceful fallback)
         font = QFont()
@@ -145,6 +152,48 @@ class TranslationOverlay(QWidget):
             rect.topLeft(), rect.width(), final_h, font.family(), source_font_px,
             (self._settings.font_match_strength if self._settings else 100),
         )
+
+    def show_loading(self, rect: QRect) -> None:
+        """Display a loading spinner positioned over *rect* (global screen coordinates)."""
+        self._label.setText("⟳")
+        
+        font = QFont()
+        if self._settings:
+            font_name = self._settings.overlay_font
+            if font_name:
+                font.setFamily(font_name)
+        font.setPixelSize(32)
+        self._label.setFont(font)
+        self._label.setAlignment(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
+
+        # Show a minimal loading overlay
+        h_margins = 20
+        header_h = 28
+        v_margins = 16
+        
+        self.setFixedWidth(rect.width())
+        self.setFixedHeight(rect.height())
+        self.move(rect.topLeft())
+        self.show()
+        self.raise_()
+        
+        logger.info("[TRACE] Loading overlay shown at %s", rect.topLeft())
+        
+        # Start spinner animation
+        self._spinner_rotation = 0
+        self._spinner_timer.start(50)  # Update every 50ms
+    
+    def _update_spinner(self) -> None:
+        """Rotate the spinner character for visual feedback."""
+        spinner_chars = ["⟲", "⟳"]
+        self._spinner_rotation = (self._spinner_rotation + 1) % 20
+        idx = (self._spinner_rotation // 10) % len(spinner_chars)
+        self._label.setText(spinner_chars[idx])
+
+    def hide(self) -> None:
+        """Stop spinner animation when hiding."""
+        self._spinner_timer.stop()
+        super().hide()
 
     # ------------------------------------------------------------------
     # Painting — rounded semi-transparent background

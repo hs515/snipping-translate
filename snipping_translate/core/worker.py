@@ -24,6 +24,7 @@ class TranslationWorker(QThread):
 
     translation_ready = pyqtSignal(str, QRect, int)
     error_occurred = pyqtSignal(str)
+    work_started = pyqtSignal(QRect)
 
     def __init__(
         self,
@@ -146,6 +147,10 @@ class TranslationWorker(QThread):
             if self._cancelled:
                 logger.info("[TRACE] Worker exit before start: cancelled")
                 return
+
+            # Emit signal to show loading overlay immediately
+            if not self._cancelled:
+                self.work_started.emit(self._rect)
 
             # ── Step 1: verify Tesseract ──────────────────────────────
             ocr = OcrService(self._tesseract_path)
